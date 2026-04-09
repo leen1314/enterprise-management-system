@@ -1,0 +1,497 @@
+﻿openapi: 3.0.3
+info:
+  title: Enterprise Management System API
+  version: v1.1.0
+  description: Formal API draft for implementation.
+servers:
+  - url: /api/v1
+security:
+  - BearerAuth: []
+
+tags:
+  - name: Auth
+  - name: User
+  - name: Project
+  - name: Expense
+  - name: Approval
+  - name: Feishu
+  - name: Report
+  - name: System
+
+paths:
+  /auth/feishu/login:
+    post:
+      tags: [Auth]
+      summary: Feishu login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+
+  /auth/password/login:
+    post:
+      tags: [Auth]
+      summary: Password login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardResponse' }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current user profile
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardResponse' }
+
+  /users:
+    get:
+      tags: [User]
+      summary: List users
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardResponse' }
+    post:
+      tags: [User]
+      summary: Create user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardResponse' }
+
+  /users/{id}:
+    get:
+      tags: [User]
+      summary: User detail
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardResponse' }
+    patch:
+      tags: [User]
+      summary: Update user
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardResponse' }
+
+  /users/{id}/status:
+    patch:
+      tags: [User]
+      summary: Enable/disable user
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, disabled] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardResponse' }
+
+  /projects:
+    get:
+      tags: [Project]
+      summary: List projects
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardResponse' }
+    post:
+      tags: [Project]
+      summary: Create project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardResponse' }
+
+  /projects/{id}:
+    get:
+      tags: [Project]
+      summary: Project detail
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+    patch:
+      tags: [Project]
+      summary: Update project
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+    delete:
+      tags: [Project]
+      summary: Delete project
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /projects/{id}/milestones:
+    get:
+      tags: [Project]
+      summary: List milestones
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+    post:
+      tags: [Project]
+      summary: Create milestone
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /projects/{id}/costs:
+    get:
+      tags: [Project]
+      summary: List costs
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+    post:
+      tags: [Project]
+      summary: Create cost
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /expense-claims:
+    get:
+      tags: [Expense]
+      summary: List expense claims
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+    post:
+      tags: [Expense]
+      summary: Create expense claim draft
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /expense-claims/{id}:
+    get:
+      tags: [Expense]
+      summary: Expense claim detail
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+    patch:
+      tags: [Expense]
+      summary: Update expense claim
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+    delete:
+      tags: [Expense]
+      summary: Cancel expense claim
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /expense-claims/{id}/submit:
+    post:
+      tags: [Expense]
+      summary: Submit for approval
+      parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /approval/tasks/todo:
+    get:
+      tags: [Approval]
+      summary: My todo approval tasks
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /approval/tasks/{task_id}/approve:
+    post:
+      tags: [Approval]
+      summary: Approve task
+      parameters: [{ $ref: '#/components/parameters/TaskId' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /approval/tasks/{task_id}/reject:
+    post:
+      tags: [Approval]
+      summary: Reject task
+      parameters: [{ $ref: '#/components/parameters/TaskId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /approval/tasks/{task_id}/return:
+    post:
+      tags: [Approval]
+      summary: Return task
+      parameters: [{ $ref: '#/components/parameters/TaskId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /expense-claims/{id}/pay:
+    post:
+      tags: [Expense]
+      summary: Finance confirm payment
+      parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payment_method, payment_reference_no]
+              properties:
+                payment_method: { type: string }
+                payment_reference_no: { type: string }
+                payment_remark: { type: string }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /integrations/feishu/events/callback:
+    post:
+      tags: [Feishu]
+      summary: Feishu callback endpoint
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /reports/projects/progress:
+    get:
+      tags: [Report]
+      summary: Project progress report
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /reports/expenses/by-dimension:
+    get:
+      tags: [Report]
+      summary: Expense report by dimensions
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /system/settings:
+    get:
+      tags: [System]
+      summary: Get system settings
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+    patch:
+      tags: [System]
+      summary: Update system settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+  /system/audit-logs:
+    get:
+      tags: [System]
+      summary: Query audit logs
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StandardResponse' } } } }
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TaskId:
+      name: task_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: page_size
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string }
+
+  schemas:
+    StandardResponse:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code: { type: integer, example: 0 }
+        message: { type: string, example: ok }
+        data: { nullable: true }
+        request_id: { type: string }
+    LoginResponse:
+      allOf:
+        - $ref: '#/components/schemas/StandardResponse'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                access_token: { type: string }
+                refresh_token: { type: string }
+                expires_in: { type: integer }

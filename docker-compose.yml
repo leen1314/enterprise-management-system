@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ems_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 123
+      POSTGRES_DB: ems
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./ems_fastapi_scaffold
+      dockerfile: Dockerfile
+    container_name: ems_backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:123@postgres:5432/ems
+      JWT_SECRET_KEY: your-super-secret-key-change-in-production
+      FEISHU_APP_ID: your_feishu_app_id
+      FEISHU_APP_SECRET: your_feishu_app_secret
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./ems_fastapi_scaffold:/app
+    working_dir: /app
+    command: ["/app/entrypoint.sh"]
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ems_frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
