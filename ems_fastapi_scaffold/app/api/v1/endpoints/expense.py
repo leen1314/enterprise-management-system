@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, UploadFile, status
 from sqlalchemy import and_, func, or_, select
 
 from app.api.deps import CurrentActiveUser, DBSession, require_permission, require_roles
@@ -301,19 +301,20 @@ async def submit_expense_claim(id: str, current_user: CurrentActiveUser, db: DBS
         if approver and approver.feishu_open_id:
             try:
                 from app.api.v1.endpoints.feishu import send_card_message
+                from app.core.config import settings
                 applicant = db.get(User, current_user.id)
                 await send_card_message(approver.feishu_open_id, {
                     "config": {"wide_screen_mode": True},
                     "elements": [
-                        {"tag": "markdown", "content": f"**新的报销待审批**\n申请人：{applicant.real_name}\n金额：¥{claim.total_amount}\n事由：{claim.reason or '无'}"},
+                        {"tag": "markdown", "content": f"**新的报销待审批**\n申请人：{applicant.real_name}\n单号：{claim.claim_no}\n金额：¥{claim.total_amount}\n事由：{claim.reason or '无'}"},
                         {"tag": "action", "actions": [
-                            {"tag": "button", "text": {"tag": "plain_text", "content": "前往审批"}, "type": "primary", "url": ""}
+                            {"tag": "button", "text": {"tag": "plain_text", "content": "前往审批"}, "type": "primary", "url": f"{settings.feishu_card_url_prefix}"}
                         ]}
                     ]
                 })
             except Exception:
                 pass  # 不阻塞主流程
-    return ok({"id": id, "status": claim.status})
+    return ok({"id": id, "status": claim.status, "claim_no": claim.claim_no})
 
 
 # ---------------------------------------------------------------------------
@@ -321,7 +322,7 @@ async def submit_expense_claim(id: str, current_user: CurrentActiveUser, db: DBS
 # ---------------------------------------------------------------------------
 
 @router.post("/expense-claims/{id}/pay", response_model=StandardResponse[dict])
-def pay_expense_claim(id: str, body: PayRequest, db: DBSession, current_user: CurrentActiveUser) -> StandardResponse[dict]:
+async def pay_expense_claim(id: str, body: PayRequest, db: DBSession, current_user: CurrentActiveUser) -> StandardResponse[dict]:
     require_roles(ROLE_FINANCE, ROLE_ADMIN)(current_user, db)
     claim = db.get(ExpenseClaim, id)
     if not claim or claim.is_deleted:
@@ -333,6 +334,14 @@ def pay_expense_claim(id: str, body: PayRequest, db: DBSession, current_user: Cu
     claim.payment_remark = body.payment_remark
     claim.status = "paid"
     db.commit()
+    # 飞书通知申请人打款完成
+    applicant = db.get(User, claim.applicant_user_id)
+    if applicant and applicant.feishu_open_id:
+        try:
+            from app.api.v1.endpoints.feishu import send_text_message
+            await send_text_message(applicant.feishu_open_id, f"您的报销单 {claim.claim_no}（¥{claim.total_amount}）已打款完成，请注意查收。")
+        except Exception:
+            pass
     return ok({"id": id, "status": claim.status, "payment_reference_no": claim.payment_reference_no})
 
 
@@ -347,3 +356,60 @@ def list_pending_payment(db: DBSession, current_user: CurrentActiveUser, page: i
     rows = db.scalars(base.order_by(ExpenseClaim.created_at.asc()).offset((page - 1) * page_size).limit(page_size)).all()
     items = [ExpenseClaimRead.model_validate(row).model_dump() for row in rows]
     return paged(items, total, page, page_size)
+
+
+# ---------------------------------------------------------------------------
+# 报销附件
+# ---------------------------------------------------------------------------
+
+from app.core.file_storage import save_upload_file
+from app.schemas.expense import ExpenseAttachmentRead
+
+
+@router.post("/expense-claims/{id}/attachments", response_model=StandardResponse[dict])
+async def upload_attachment(id: str, file: UploadFile, current_user: CurrentActiveUser, db: DBSession) -> StandardResponse[dict]:
+    """上传报销单附件"""
+    claim = db.get(ExpenseClaim, id)
+    if not claim or claim.is_deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found")
+    if claim.applicant_user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only applicant can upload attachments")
+
+    relative_path, file_size = await save_upload_file(file, id)
+    attachment = ExpenseAttachment(
+        claim_id=id,
+        file_name=file.filename or "unnamed",
+        file_path=relative_path,
+        file_size=file_size,
+        mime_type=file.content_type,
+        uploader_user_id=current_user.id,
+    )
+    db.add(attachment)
+    db.commit()
+    db.refresh(attachment)
+    return ok(ExpenseAttachmentRead.model_validate(attachment).model_dump())
+
+
+@router.get("/expense-claims/{id}/attachments", response_model=StandardResponse[list])
+def list_attachments(id: str, db: DBSession) -> StandardResponse[list]:
+    """获取报销单附件列表"""
+    rows = db.scalars(
+        select(ExpenseAttachment)
+        .where(ExpenseAttachment.claim_id == id, ExpenseAttachment.is_deleted.is_(False))
+        .order_by(ExpenseAttachment.created_at.asc())
+    ).all()
+    return ok([ExpenseAttachmentRead.model_validate(r).model_dump() for r in rows])
+
+
+@router.delete("/expense-claims/{id}/attachments/{attachment_id}", response_model=StandardResponse[dict])
+def delete_attachment(id: str, attachment_id: str, current_user: CurrentActiveUser, db: DBSession) -> StandardResponse[dict]:
+    """删除报销单附件"""
+    claim = db.get(ExpenseClaim, id)
+    if not claim or claim.is_deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found")
+    attachment = db.get(ExpenseAttachment, attachment_id)
+    if not attachment or attachment.claim_id != id or attachment.is_deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment not found")
+    attachment.is_deleted = True
+    db.commit()
+    return ok({"deleted": True})

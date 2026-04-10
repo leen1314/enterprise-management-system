@@ -1,6 +1,6 @@
 ﻿-- 企业综合管理系统 - PostgreSQL DDL 初稿
--- 版本: v1.1
--- 日期: 2026-04-08
+-- 版本: v1.2
+-- 日期: 2026-04-09
 
 BEGIN;
 
@@ -326,6 +326,7 @@ CREATE TABLE approval_tasks (
   comment VARCHAR(1000),
   acted_at TIMESTAMPTZ,
   timeout_at TIMESTAMPTZ,
+  feishu_instance_id VARCHAR(128),  -- 飞书审批实例ID，回调时匹配
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_by UUID,

@@ -12,6 +12,12 @@ import ExpenseForm from './pages/ExpenseForm'
 import ExpenseDetail from './pages/ExpenseDetail'
 import Approval from './pages/Approval'
 import AdminUsers from './pages/AdminUsers'
+import AdminDepartments from './pages/AdminDepartments'
+import AdminRoles from './pages/AdminRoles'
+import FinanceManage from './pages/FinanceManage'
+import WarningManage from './pages/WarningManage'
+import Reports from './pages/Reports'
+import AdminApprovalTemplates from './pages/AdminApprovalTemplates'
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth()
@@ -38,6 +44,12 @@ function AppRoutes() {
         <Route path="expense-claims/:id/edit" element={<ExpenseForm />} />
         <Route path="approval" element={<Approval />} />
         <Route path="admin/users" element={<AdminUsers />} />
+        <Route path="admin/departments" element={<AdminDepartments />} />
+        <Route path="admin/roles" element={<AdminRoles />} />
+        <Route path="finance/manage" element={<FinanceManage />} />
+        <Route path="system/warnings" element={<WarningManage />} />
+        <Route path="reports" element={<Reports />} />
+        <Route path="admin/approval-templates" element={<AdminApprovalTemplates />} />
       </Route>
       <Route path="/register" element={<Register />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />

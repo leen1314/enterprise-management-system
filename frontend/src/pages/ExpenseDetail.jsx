@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Card, Descriptions, Tag, Button, Table, Space, Typography, message, Spin, Divider } from 'antd'
-import { SendOutlined, CheckCircleOutlined, StopOutlined, UndoOutlined } from '@ant-design/icons'
+import { Card, Descriptions, Tag, Button, Table, Space, Typography, message, Spin, Divider, Upload, Modal } from 'antd'
+import { SendOutlined, PaperClipOutlined, DeleteOutlined, DownloadOutlined } from '@ant-design/icons'
 import { expenseApi } from '../api/expense'
 import { approvalApi } from '../api/approval'
 import dayjs from 'dayjs'
@@ -28,7 +28,25 @@ export default function ExpenseDetail() {
   const navigate = useNavigate()
   const [claim, setClaim] = useState(null)
   const [history, setHistory] = useState([])
+  const [attachments, setAttachments] = useState([])
   const [loading, setLoading] = useState(true)
+
+  const currentUserId = () => {
+    // 从 JWT payload 简单解析（不做验签，前端只用于判断是否本人）
+    const token = localStorage.getItem('access_token')
+    if (!token) return null
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]))
+      return payload.sub
+    } catch { return null }
+  }
+
+  const fetchAttachments = async () => {
+    try {
+      const res = await expenseApi.attachments(id)
+      setAttachments(res.data || [])
+    } catch { setAttachments([]) }
+  }
 
   useEffect(() => {
     Promise.all([
@@ -38,7 +56,32 @@ export default function ExpenseDetail() {
       setClaim(c.data?.data || c.data || {})
       setHistory(h.data?.data || [])
     }).finally(() => setLoading(false))
+    fetchAttachments()
   }, [id])
+
+  const handleUpload = async (file) => {
+    try {
+      await expenseApi.uploadAttachment(id, file)
+      message.success('附件上传成功')
+      fetchAttachments()
+    } catch (e) {
+      message.error(e.response?.data?.detail || '上传失败')
+    }
+    return false  // 阻止默认上传行为
+  }
+
+  const handleDeleteAttachment = async (attachmentId) => {
+    try {
+      await expenseApi.deleteAttachment(id, attachmentId)
+      message.success('附件已删除')
+      fetchAttachments()
+    } catch (e) {
+      message.error(e.response?.data?.detail || '删除失败')
+    }
+  }
+
+  const isApplicant = claim?.applicant_user_id === currentUserId()
+  const canUpload = (claim?.status === 'draft' || claim?.status === 'returned') && isApplicant
 
   if (loading) return <Spin style={{ marginTop: 100, display: 'block', textAlign: 'center' }} />
 
@@ -92,6 +135,37 @@ export default function ExpenseDetail() {
             { title: '说明', dataIndex: 'description' },
           ]}
         />
+      </Card>
+
+      <Card title="附件" style={{ marginBottom: 16 }} extra={
+        canUpload && (
+          <Upload beforeUpload={handleUpload} showUploadList={false} accept=".jpg,.jpeg,.png,.pdf,.xlsx,.xls,.docx,.doc">
+            <Button size="small" icon={<PaperClipOutlined />}>上传附件</Button>
+          </Upload>
+        )
+      }>
+        {attachments.length === 0 ? (
+          <div style={{ color: '#999', textAlign: 'center', padding: 16 }}>暂无附件</div>
+        ) : (
+          <Table
+            dataSource={attachments}
+            rowKey="id"
+            pagination={false}
+            size="small"
+            columns={[
+              { title: '文件名', dataIndex: 'file_name', ellipsis: true },
+              { title: '大小', dataIndex: 'file_size', width: 100, render: (v) => v ? `${(v / 1024).toFixed(1)} KB` : '-' },
+              { title: '上传时间', dataIndex: 'created_at', width: 160, render: (v) => v ? dayjs(v).format('YYYY-MM-DD HH:mm') : '-' },
+              {
+                title: '操作',
+                width: 80,
+                render: (_, record) => canUpload && (
+                  <Button type="text" danger size="small" icon={<DeleteOutlined />} onClick={() => handleDeleteAttachment(record.id)} />
+                ),
+              },
+            ]}
+          />
+        )}
       </Card>
 
       {history.length > 0 && (

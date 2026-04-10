@@ -2,14 +2,17 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
+
+PROJECT_TYPES = Literal["新建", "改造", "运维", "拆除"]
 
 
 class ProjectCreate(BaseModel):
     code: str
     name: str
-    project_type: str
+    project_type: PROJECT_TYPES
     location: str | None = None
     plan_start_date: date | None = None
     plan_end_date: date | None = None
@@ -21,7 +24,7 @@ class ProjectCreate(BaseModel):
 
 class ProjectUpdate(BaseModel):
     name: str | None = None
-    project_type: str | None = None
+    project_type: PROJECT_TYPES | None = None
     location: str | None = None
     plan_start_date: date | None = None
     plan_end_date: date | None = None

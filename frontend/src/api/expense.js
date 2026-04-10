@@ -13,4 +13,14 @@ export const expenseApi = {
   addItem: (claimId, data) => api.post(`/expense-claims/${claimId}/items`, data),
   updateItem: (claimId, itemId, data) => api.patch(`/expense-claims/${claimId}/items/${itemId}`, data),
   deleteItem: (claimId, itemId) => api.delete(`/expense-claims/${claimId}/items/${itemId}`),
+  // Attachments
+  attachments: (claimId) => api.get(`/expense-claims/${claimId}/attachments`),
+  uploadAttachment: (claimId, file) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return api.post(`/expense-claims/${claimId}/attachments`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
+  deleteAttachment: (claimId, attachmentId) => api.delete(`/expense-claims/${claimId}/attachments/${attachmentId}`),
 }

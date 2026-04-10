@@ -38,6 +38,8 @@ export default function MainLayout() {
     { key: '/projects', icon: <ProjectOutlined />, label: '项目管理' },
     { key: '/expense-claims', icon: <FileTextOutlined />, label: '报销管理' },
     { key: '/approval', icon: <CheckSquareOutlined />, label: '待我审批' },
+    { key: '/finance/manage', icon: <FileTextOutlined />, label: '账款管理' },
+    { key: '/reports', icon: <FileTextOutlined />, label: '报表中心' },
     ...(isAdmin ? [
       { key: '/admin/users', icon: <UserOutlined />, label: '用户管理' },
       { key: '/admin/departments', icon: <TeamOutlined />, label: '部门管理' },

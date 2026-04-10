@@ -98,6 +98,7 @@ def get_user_permissions(db: Session, user_id: str) -> list[str]:
 def require_permission(*allowed_permissions: str):
     """
     检查函数，校验当前用户是否持有指定权限点之一。
+    system_admin 角色拥有所有权限，直接放行。
     在 endpoint 中调用：
 
         @router.get("/...")
@@ -109,6 +110,10 @@ def require_permission(*allowed_permissions: str):
     """
     def checker(user: User, db: Session) -> None:
         if not allowed_permissions:
+            return
+        # system_admin 拥有所有权限
+        user_roles = get_user_roles(db, user.id)
+        if "system_admin" in user_roles:
             return
         user_perms = get_user_permissions(db, user.id)
         if not any(p in allowed_permissions for p in user_perms):

@@ -13,10 +13,15 @@ export default function Login() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
 
-  // 飞书 OAuth 回调：URL 中带有 token
+  // 飞书 OAuth 回调：URL 中带有 token 或 error
   useEffect(() => {
     const accessToken = searchParams.get('access_token')
     const refreshToken = searchParams.get('refresh_token')
+    const error = searchParams.get('error')
+    if (error) {
+      message.error('飞书登录失败: ' + (searchParams.get('error_description') || error))
+      return
+    }
     if (accessToken && refreshToken) {
       localStorage.setItem('access_token', accessToken)
       localStorage.setItem('refresh_token', refreshToken)

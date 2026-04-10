@@ -193,6 +193,7 @@ class ApprovalTask(TimestampMixin, Base):
     approver_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     comment: Mapped[str | None] = mapped_column(String(1000))
+    feishu_instance_id: Mapped[str | None] = mapped_column(String(128))  # 飞书审批实例ID
 
 
 class Permission(TimestampMixin, Base):

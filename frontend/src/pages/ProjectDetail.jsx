@@ -345,12 +345,14 @@ function MaterialTab({ projectId, stocks, onUpdate }) {
   const [stockOpen, setStockOpen] = useState(false)
   const [suppliers, setSuppliers] = useState([])
   const [materials, setMaterials] = useState([])
+  const [categories, setCategories] = useState([])
   const [requests, setRequests] = useState([])
   const [orders, setOrders] = useState([])
 
   useEffect(() => {
     projectExtApi.suppliers({ page_size: 100 }).then(r => setSuppliers(r?.data?.data || []))
     projectExtApi.materials({ page_size: 100 }).then(r => setMaterials(r?.data?.data || []))
+    projectExtApi.categories().then(r => setCategories(r?.data?.data || []))
     projectExtApi.materialRequests({ project_id: projectId }).then(r => setRequests(r?.data?.data || []))
     projectExtApi.purchaseOrders({ project_id: projectId }).then(r => setOrders(r?.data?.data || []))
   }, [projectId])
@@ -362,19 +364,27 @@ function MaterialTab({ projectId, stocks, onUpdate }) {
     { title: '单价', dataIndex: 'unit_price', width: 100, render: (v) => `¥${v}` },
     { title: '金额', dataIndex: 'total_amount', width: 120, render: (v) => `¥${v}` },
     { title: '来源', dataIndex: 'source_type', width: 90, render: (v) => v === 'purchase' ? '采购' : '退回' },
+    { title: '批号', dataIndex: 'batch_no', width: 120 },
   ]
 
   const requestColumns = [
-    { title: '单号', dataIndex: 'request_no', width: 160 },
+    { title: '单号', dataIndex: 'request_no', width: 180 },
     { title: '状态', dataIndex: 'status', width: 90,
-      render: (v) => <Tag>{v}</Tag>
+      render: (v) => {
+        const m = { draft: '草稿', approved: '已审批' }
+        return <Tag color={v === 'approved' ? 'success' : 'default'}>{m[v] || v}</Tag>
+      }
     },
     { title: '申请时间', dataIndex: 'created_at', width: 160, render: (v) => v ? dayjs(v).format('YYYY-MM-DD HH:mm') : '' },
   ]
 
   const orderColumns = [
-    { title: '单号', dataIndex: 'order_no', width: 160 },
-    { title: '状态', dataIndex: 'status', width: 90, render: (v) => <Tag>{v}</Tag> },
+    { title: '单号', dataIndex: 'order_no', width: 180 },
+    { title: '供应商', dataIndex: 'supplier_id', width: 140, render: (v) => suppliers.find(s => s.id === v)?.name || v },
+    { title: '状态', dataIndex: 'status', width: 90, render: (v) => {
+      const m = { draft: '草稿', confirmed: '已确认', received: '已入库' }
+      return <Tag color={v === 'confirmed' ? 'processing' : v === 'received' ? 'success' : 'default'}>{m[v] || v}</Tag>
+    }},
     { title: '金额', dataIndex: 'total_amount', width: 120, render: (v) => `¥${v}` },
     { title: '订单日期', dataIndex: 'order_date', width: 110 },
   ]
@@ -396,7 +406,82 @@ function MaterialTab({ projectId, stocks, onUpdate }) {
       <Divider orientation="left">采购单</Divider>
       <Table dataSource={orders} columns={orderColumns} rowKey="id" pagination={false} size="small" />
 
-      {/* 入库登记弹窗 */}
+      {/* 新建采购申请 */}
+      <Modal open={reqOpen} title="新建采购申请" width={500}
+        onOk={() => {
+          reqForm.validateFields().then(async (values) => {
+            await projectExtApi.createMaterialRequest({
+              project_id: projectId,
+              reason: values.reason,
+              expected_date: values.expected_date?.format('YYYY-MM-DD'),
+              items: [],
+            })
+            message.success('采购申请创建成功')
+            setReqOpen(false)
+            reqForm.resetFields()
+            onUpdate()
+          })
+        }}
+        onCancel={() => setReqOpen(false)}
+      >
+        <Form form={reqForm} layout="vertical">
+          <Form.Item name="reason" label="申请原因" rules={[{ required: true }]}>
+            <Input.TextArea rows={3} placeholder="请输入采购原因" />
+          </Form.Item>
+          <Form.Item name="expected_date" label="期望日期">
+            <DatePicker style={{ width: '100%' }} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 新建采购单 */}
+      <Modal open={poOpen} title="新建采购单" width={500}
+        onOk={() => {
+          poForm.validateFields().then(async (values) => {
+            await projectExtApi.createPurchaseOrder({
+              project_id: projectId,
+              supplier_id: values.supplier_id,
+              order_date: values.order_date?.format('YYYY-MM-DD'),
+              expected_date: values.expected_date?.format('YYYY-MM-DD'),
+              items: [{
+                material_id: values.material_id,
+                material_name: materials.find(m => m.id === values.material_id)?.name || '',
+                quantity: values.quantity,
+                unit_price: values.unit_price,
+                amount: (parseFloat(values.quantity) || 0) * (parseFloat(values.unit_price) || 0),
+              }],
+            })
+            message.success('采购单创建成功')
+            setPoOpen(false)
+            poForm.resetFields()
+            onUpdate()
+          })
+        }}
+        onCancel={() => setPoOpen(false)}
+      >
+        <Form form={poForm} layout="vertical">
+          <Form.Item name="supplier_id" label="供应商" rules={[{ required: true }]}>
+            <Select placeholder="请选择供应商" options={suppliers.map(s => ({ value: s.id, label: s.name }))} />
+          </Form.Item>
+          <Form.Item name="material_id" label="材料" rules={[{ required: true }]}>
+            <Select placeholder="请选择材料" options={materials.map(m => ({ value: m.id, label: `${m.name}（${m.spec || m.unit || '-'})` }))} />
+          </Form.Item>
+          <Form.Item name="quantity" label="数量" rules={[{ required: true }]}>
+            <InputNumber min={0} style={{ width: '100%' }} placeholder="采购数量" />
+          </Form.Item>
+          <Form.Item name="unit_price" label="单价" rules={[{ required: true }]}>
+            <InputNumber min={0} style={{ width: '100%' }} placeholder="单价（元）" />
+          </Form.Item>
+          <Form.Item name="order_date" label="订单日期" rules={[{ required: true }]}>
+            <DatePicker style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="expected_date" label="期望交货日期">
+            <DatePicker style={{ width: '100%' }} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 入库登记 */}
       <Modal open={stockOpen} title="入库登记" onOk={() => {
         stockForm.validateFields().then(async (values) => {
           await projectExtApi.createStock({
@@ -432,10 +517,22 @@ function FinanceTab({ projectId, costs, summary, receivables, payables, onUpdate
 
   const totalCost = parseFloat(summary?.total_cost) || 0
   const budget = parseFloat(summary?.budget_amount) || 0
+  const pendingPayment = parseFloat(summary?.pending_payment) || 0
+  const deviationRate = budget > 0 ? (((totalCost + pendingPayment) - budget) / budget * 100).toFixed(1) : '0.0'
+  const isOverBudget = totalCost + pendingPayment > budget
+
   const totalReceivable = receivables.reduce((s, r) => s + parseFloat(r.amount || 0), 0)
   const receivedReceivable = receivables.reduce((s, r) => s + parseFloat(r.received_amount || 0), 0)
   const totalPayable = payables.reduce((s, p) => s + parseFloat(p.amount || 0), 0)
   const paidPayable = payables.reduce((s, p) => s + parseFloat(p.paid_amount || 0), 0)
+
+  // 成本分类统计
+  const costByCategory = {}
+  const CATEGORY_MAP = { labor: '人工费', material: '材料费', machinery: '机械费', management: '管理费', other: '其他' }
+  costs.forEach(c => {
+    const cat = CATEGORY_MAP[c.category] || c.category || '其他'
+    costByCategory[cat] = (costByCategory[cat] || 0) + parseFloat(c.amount || 0)
+  })
 
   const receivableColumns = [
     { title: '客户', dataIndex: 'customer_name' },
@@ -462,18 +559,44 @@ function FinanceTab({ projectId, costs, summary, receivables, payables, onUpdate
   return (
     <>
       <Row gutter={16} style={{ marginBottom: 24 }}>
-        <Col span={6}><Card>
-          <Statistic title="项目预算" value={budget} prefix="¥" />
+        <Col span={4}><Card size="small">
+          <Statistic title="预算总额" value={budget} prefix="¥" />
         </Card></Col>
-        <Col span={6}><Card>
-          <Statistic title="实际支出" value={totalCost} prefix="¥" valueStyle={{ color: totalCost > budget ? '#ff4d4f' : undefined }} />
+        <Col span={4}><Card size="small">
+          <Statistic title="实际支出" value={totalCost} prefix="¥" valueStyle={{ color: isOverBudget ? '#ff4d4f' : undefined }} />
         </Card></Col>
-        <Col span={6}><Card>
-          <Statistic title="应收账款" value={totalReceivable} prefix="¥" suffix={`/ 已收 ¥${receivedReceivable}`} />
+        <Col span={4}><Card size="small">
+          <Statistic title="待支付" value={pendingPayment} prefix="¥" />
         </Card></Col>
-        <Col span={6}><Card>
-          <Statistic title="应付账款" value={totalPayable} prefix="¥" suffix={`/ 已付 ¥${paidPayable}`} />
+        <Col span={4}><Card size="small">
+          <Statistic
+            title="预算偏差"
+            value={deviationRate}
+            suffix="%"
+            valueStyle={{ color: isOverBudget ? '#ff4d4f' : '#52c41a' }}
+          />
         </Card></Col>
+        <Col span={4}><Card size="small">
+          <Statistic title="应收账款" value={totalReceivable} prefix="¥" />
+        </Card></Col>
+        <Col span={4}><Card size="small">
+          <Statistic title="应付账款" value={totalPayable} prefix="¥" />
+        </Card></Col>
+      </Row>
+
+      {/* 成本分类统计 */}
+      <Divider orientation="left">成本分类</Divider>
+      <Row gutter={12} style={{ marginBottom: 24 }}>
+        {Object.entries(costByCategory).map(([cat, amount]) => (
+          <Col key={cat} span={4}>
+            <Card size="small" title={cat}>
+              <Statistic value={amount} prefix="¥" valueStyle={{ fontSize: 16 }} />
+            </Card>
+          </Col>
+        ))}
+        {Object.keys(costByCategory).length === 0 && (
+          <div style={{ color: '#999', padding: '8px 0' }}>暂无费用数据</div>
+        )}
       </Row>
 
       <Divider orientation="left">应收账款</Divider>

@@ -176,8 +176,114 @@ def expenses_summary(
 
 
 # ---------------------------------------------------------------------------
-# 通用导出（占位，返回空Excel流）
+# 通用导出（Excel）
 # ---------------------------------------------------------------------------
+
+from io import BytesIO
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
+
+
+def _build_wb(data: list[dict], columns: list[dict], sheet_title: str = "Sheet1") -> Workbook:
+    """根据列配置构建 Workbook 并返回"""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = sheet_title
+
+    # 表头样式
+    header_fill = PatternFill("solid", fgColor="4472C4")
+    header_font = Font(color="FFFFFF", bold=True)
+    thin = Side(style="thin")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    # 写表头
+    headers = [col.get("title", col["dataIndex"]) for col in columns]
+    for col_idx, h in enumerate(headers, 1):
+        cell = ws.cell(row=1, column=col_idx, value=h)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center")
+        cell.border = border
+
+    # 写数据行
+    for row_idx, row in enumerate(data, 2):
+        for col_idx, col in enumerate(columns, 1):
+            val = row.get(col["dataIndex"], "")
+            ws.cell(row=row_idx, column=col_idx, value=val).border = border
+
+    # 自适应列宽
+    for col_idx in range(1, len(columns) + 1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = 18
+
+    return wb
+
+
+def _expense_export(db: DBSession) -> Workbook:
+    rows = db.scalars(
+        select(ExpenseClaim).where(ExpenseClaim.is_deleted.is_(False)).order_by(ExpenseClaim.created_at.desc())
+    ).all()
+    STATUS_MAP2 = {
+        "draft": "草稿", "submitted": "已提交", "in_approval": "审批中",
+        "returned": "退回", "rejected": "拒绝", "approved_pending_payment": "待打款",
+        "paid": "已打款", "cancelled": "已作废",
+    }
+    data = [
+        {
+            "claim_no": r.claim_no,
+            "expense_type": r.expense_type,
+            "total_amount": float(r.total_amount),
+            "status": STATUS_MAP2.get(r.status, r.status),
+            "reason": r.reason or "",
+            "created_at": r.created_at.strftime("%Y-%m-%d %H:%M") if r.created_at else "",
+        }
+        for r in rows
+    ]
+    columns = [
+        {"dataIndex": "claim_no", "title": "单号"},
+        {"dataIndex": "expense_type", "title": "费用类型"},
+        {"dataIndex": "total_amount", "title": "总金额"},
+        {"dataIndex": "status", "title": "状态"},
+        {"dataIndex": "reason", "title": "事由"},
+        {"dataIndex": "created_at", "title": "申请时间"},
+    ]
+    return _build_wb(data, columns, "报销汇总")
+
+
+def _project_export(db: DBSession) -> Workbook:
+    rows = db.scalars(
+        select(Project).where(Project.is_deleted.is_(False)).order_by(Project.created_at.desc())
+    ).all()
+    TYPE_MAP2 = {"新建": "新建", "改造": "改造", "运维": "运维", "拆除": "拆除"}
+    STATUS_MAP3 = {
+        "not_started": "未启动", "in_progress": "进行中",
+        "completed": "已完成", "accepted": "已验收", "paused": "已暂停",
+    }
+    data = [
+        {
+            "code": r.code,
+            "name": r.name,
+            "project_type": TYPE_MAP2.get(r.project_type, r.project_type),
+            "status": STATUS_MAP3.get(r.status, r.status),
+            "budget_amount": float(r.budget_amount),
+            "contract_amount": float(r.contract_amount),
+            "plan_start_date": r.plan_start_date or "",
+            "plan_end_date": r.plan_end_date or "",
+        }
+        for r in rows
+    ]
+    columns = [
+        {"dataIndex": "code", "title": "项目编号"},
+        {"dataIndex": "name", "title": "项目名称"},
+        {"dataIndex": "project_type", "title": "项目类型"},
+        {"dataIndex": "status", "title": "状态"},
+        {"dataIndex": "budget_amount", "title": "预算金额"},
+        {"dataIndex": "contract_amount", "title": "合同金额"},
+        {"dataIndex": "plan_start_date", "title": "计划开始"},
+        {"dataIndex": "plan_end_date", "title": "计划结束"},
+    ]
+    return _build_wb(data, columns, "项目汇总")
+
 
 @router.get("/{report_code}/export")
 def export_report(
@@ -186,15 +292,26 @@ def export_report(
     db: DBSession,
     format: str = "xlsx",
 ) -> Response:
-    """导出报表为 Excel/PDF。占位实现，正式接入 openpyxl / reportlab"""
+    """导出报表为 Excel"""
     require_permission("report:export")(current_user, db)
+
     if format == "xlsx":
-        content = b"PK\x03\x04"  # Minimal ZIP/Excel placeholder
+        if report_code == "expenses":
+            wb = _expense_export(db)
+        elif report_code == "projects":
+            wb = _project_export(db)
+        else:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown report code")
+
+        stream = BytesIO()
+        wb.save(stream)
+        stream.seek(0)
         return Response(
-            content=content,
+            content=stream.getvalue(),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f'attachment; filename="{report_code}.xlsx"'},
+            headers={"Content-Disposition": f'attachment; filename="{report_code}_export.xlsx"'},
         )
+
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported format")
 
 

@@ -27,6 +27,28 @@ router = APIRouter(prefix="/approval", tags=["Approval"])
 ROLE_ADMIN = "system_admin"
 
 
+async def _notify_after_action(claim: ExpenseClaim, action: str, comment: str | None, db: DBSession):
+    """审批操作后异步通知申请人"""
+    applicant = db.get(User, claim.applicant_user_id)
+    if not applicant or not applicant.feishu_open_id:
+        return
+    try:
+        from app.api.v1.endpoints.feishu import (
+            notify_applicant_approved,
+            notify_applicant_rejected,
+            notify_applicant_returned,
+        )
+        amount_str = str(claim.total_amount)
+        if action == "approve":
+            await notify_applicant_approved(applicant.feishu_open_id, claim.claim_no, amount_str)
+        elif action == "reject":
+            await notify_applicant_rejected(applicant.feishu_open_id, claim.claim_no, amount_str, comment or "")
+        else:
+            await notify_applicant_returned(applicant.feishu_open_id, claim.claim_no, amount_str, comment or "")
+    except Exception:
+        pass  # 不阻塞主流程
+
+
 def _handle_task(task_id: str, action: str, body: ApprovalAction, current_user_id: str, db: DBSession) -> dict:
     task = db.get(ApprovalTask, task_id)
     if not task or task.is_deleted:
@@ -72,21 +94,33 @@ def todo_tasks(current_user: CurrentActiveUser, db: DBSession, page: int = 1, pa
 
 
 @router.post("/tasks/{task_id}/approve", response_model=StandardResponse[dict])
-def approve_task(task_id: str, body: ApprovalAction, current_user: CurrentActiveUser, db: DBSession) -> StandardResponse[dict]:
+async def approve_task(task_id: str, body: ApprovalAction, current_user: CurrentActiveUser, db: DBSession) -> StandardResponse[dict]:
     require_permission("approval:approve")(current_user, db)
-    return ok(_handle_task(task_id, "approve", body, current_user.id, db))
+    result = _handle_task(task_id, "approve", body, current_user.id, db)
+    claim = db.get(ExpenseClaim, result["claim_id"])
+    if claim:
+        await _notify_after_action(claim, "approve", body.comment, db)
+    return ok(result)
 
 
 @router.post("/tasks/{task_id}/reject", response_model=StandardResponse[dict])
-def reject_task(task_id: str, body: ApprovalAction, current_user: CurrentActiveUser, db: DBSession) -> StandardResponse[dict]:
+async def reject_task(task_id: str, body: ApprovalAction, current_user: CurrentActiveUser, db: DBSession) -> StandardResponse[dict]:
     require_permission("approval:approve")(current_user, db)
-    return ok(_handle_task(task_id, "reject", body, current_user.id, db))
+    result = _handle_task(task_id, "reject", body, current_user.id, db)
+    claim = db.get(ExpenseClaim, result["claim_id"])
+    if claim:
+        await _notify_after_action(claim, "reject", body.comment, db)
+    return ok(result)
 
 
 @router.post("/tasks/{task_id}/return", response_model=StandardResponse[dict])
-def return_task(task_id: str, body: ApprovalAction, current_user: CurrentActiveUser, db: DBSession) -> StandardResponse[dict]:
+async def return_task(task_id: str, body: ApprovalAction, current_user: CurrentActiveUser, db: DBSession) -> StandardResponse[dict]:
     require_permission("approval:approve")(current_user, db)
-    return ok(_handle_task(task_id, "return", body, current_user.id, db))
+    result = _handle_task(task_id, "return", body, current_user.id, db)
+    claim = db.get(ExpenseClaim, result["claim_id"])
+    if claim:
+        await _notify_after_action(claim, "return", body.comment, db)
+    return ok(result)
 
 
 @router.get("/claims/{claim_id}/history", response_model=StandardResponse[list])

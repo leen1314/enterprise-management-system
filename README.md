@@ -36,14 +36,17 @@ cd ems_fastapi_scaffold
 # 安装依赖（Python 3.12）
 pip install -r requirements.txt
 
-# 初始化数据库（只需运行一次）
+# 初始化数据库（全新环境只需运行一次，已有表则跳过）
 python create_tables.py
+
+# 升级数据库结构（v1.1 -> v1.2）
+python migrate.py
+
+# 初始化管理员账号 + 角色 + 审批模板
+python bootstrap.py
 
 # 启动服务
 uvicorn app.main:app --reload --port 8000
-
-# 初始化管理员账号
-python bootstrap.py
 ```
 
 ### 2. 前端
@@ -61,6 +64,8 @@ DATABASE_URL=postgresql+psycopg://postgres:123@127.0.0.1:5432/ems
 JWT_SECRET_KEY=your-super-secret-key-change-in-production
 FEISHU_APP_ID=your_feishu_app_id
 FEISHU_APP_SECRET=your_feishu_app_secret
+FEISHU_OAUTH_REDIRECT_URI=http://localhost:8000/api/v1/integrations/feishu/oauth/callback
+FEISHU_CARD_URL_PREFIX=http://localhost:3000/approval
 ```
 
 ---
