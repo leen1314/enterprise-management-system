@@ -23,8 +23,8 @@ export default function Approval() {
     setLoading(true)
     try {
       const res = await approvalApi.todoTasks({ page, page_size: pageSize })
-      setData(res.data?.data?.items || [])
-      setTotal(res.data?.data?.total || 0)
+      setData(res.data?.items || res.data?.data?.items || [])
+      setTotal(res.data?.total || res.data?.data?.total || 0)
     } finally {
       setLoading(false)
     }
@@ -56,33 +56,20 @@ export default function Approval() {
   }
 
   const columns = [
-    { title: '任务ID', dataIndex: 'id', width: 280, ellipsis: true },
-    { title: '报销单ID', dataIndex: 'claim_id', width: 280, ellipsis: true },
-    { title: '节点号', dataIndex: 'node_no', width: 80 },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      width: 90,
-      render: (s) => <Tag color={s === 'pending' ? 'processing' : 'default'}>{s}</Tag>,
-    },
-    { title: '时间', dataIndex: 'created_at', width: 170, render: (v) => v ? dayjs(v).format('YYYY-MM-DD HH:mm') : '' },
+    { title: '节点', dataIndex: 'node_no', width: 60 },
+    { title: '状态', dataIndex: 'status', width: 90, render: (s) => <Tag color={s === 'pending' ? 'processing' : 'success'}>{s === 'pending' ? '待审批' : s}</Tag> },
+    { title: '时间', dataIndex: 'created_at', width: 160, render: (v) => v ? dayjs(v).format('YYYY-MM-DD HH:mm') : '' },
     {
       title: '操作',
-      width: 200,
+      width: 180,
       render: (_, record) => (
         <Space>
-          <Button
-            type="link"
-            icon={<EyeOutlined />}
-            onClick={() => navigate(`/expense-claims/${record.claim_id}`)}
-          >
-            查看
-          </Button>
+          <Button type="link" icon={<EyeOutlined />} onClick={() => navigate(`/expense-claims/${record.claim_id}`)}>查看</Button>
           {record.status === 'pending' && (
             <>
-              <Button type="link" icon={<CheckOutlined />} onClick={() => handleAction(record.id, 'approve')} />
-              <Button type="link" danger icon={<CloseOutlined />} onClick={() => handleAction(record.id, 'reject')} />
-              <Button type="link" icon={<UndoOutlined />} onClick={() => handleAction(record.id, 'return')} />
+              <Button type="link" icon={<CheckOutlined />} onClick={() => handleAction(record.id, 'approve')} title="通过" />
+              <Button type="link" danger icon={<CloseOutlined />} onClick={() => handleAction(record.id, 'reject')} title="拒绝" />
+              <Button type="link" icon={<UndoOutlined />} onClick={() => handleAction(record.id, 'return')} title="退回" />
             </>
           )}
         </Space>
