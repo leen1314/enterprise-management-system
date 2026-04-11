@@ -74,7 +74,7 @@ def list_projects(
 
 
 @router.post("/projects", response_model=StandardResponse[dict])
-def create_project(body: ProjectCreate, db: DBSession, current_user: CurrentActiveUser) -> StandardResponse[dict]:
+async def create_project(body: ProjectCreate, db: DBSession, current_user: CurrentActiveUser) -> StandardResponse[dict]:
     require_roles("system_admin", "department_head")(current_user, db)
     existing = db.scalar(select(Project).where(Project.code == body.code, Project.is_deleted.is_(False)))
     if existing:
@@ -83,6 +83,26 @@ def create_project(body: ProjectCreate, db: DBSession, current_user: CurrentActi
     db.add(project)
     db.commit()
     db.refresh(project)
+
+    # 飞书通知项目负责人
+    if project.owner_user_id:
+        owner = db.get(User, project.owner_user_id)
+        if owner and owner.feishu_open_id:
+            try:
+                from app.api.v1.endpoints.feishu import send_card_message
+                from app.core.config import settings
+                await send_card_message(owner.feishu_open_id, {
+                    "config": {"wide_screen_mode": True},
+                    "elements": [
+                        {"tag": "markdown", "content": f"**您被指定为项目负责人**\n项目编号：{project.code}\n项目名称：{project.name}\n项目类型：{project.project_type}\n合同金额：¥{project.contract_amount or 0}"},
+                        {"tag": "action", "actions": [
+                            {"tag": "button", "text": {"tag": "plain_text", "content": "查看项目"}, "type": "primary", "url": f"{settings.feishu_card_url_prefix}/projects/{project.id}"}
+                        ]}
+                    ]
+                })
+            except Exception:
+                pass
+
     return ok(ProjectRead.model_validate(project).model_dump())
 
 

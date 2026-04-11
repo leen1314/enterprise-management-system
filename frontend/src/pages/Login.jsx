@@ -46,7 +46,7 @@ export default function Login() {
   const handleFeishuLogin = async () => {
     try {
       const res = await authApi.getFeishuOAuthUrl()
-      window.location.href = res.data.data.url
+      window.location.href = res.data.url
     } catch {
       message.error('获取飞书登录链接失败')
     }

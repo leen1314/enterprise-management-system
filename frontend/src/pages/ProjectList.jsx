@@ -39,12 +39,10 @@ export default function ProjectList() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    if (createModalVisible) {
-      userApi.list({ page: 1, page_size: 100 }).then((res) => {
-        setUsers(res.data?.items || [])
-      })
-    }
-  }, [createModalVisible])
+    userApi.list({ page: 1, page_size: 100 }).then((res) => {
+      setUsers(res.data?.items || [])
+    })
+  }, [])
 
   const fetchData = async () => {
     setLoading(true)
@@ -77,7 +75,7 @@ export default function ProjectList() {
   const columns = [
     { title: '项目编号', dataIndex: 'code', width: 140 },
     { title: '项目名称', dataIndex: 'name', ellipsis: true },
-    { title: '项目类型', dataIndex: 'project_type', width: 120 },
+    { title: '项目类型', dataIndex: 'project_type', width: 100 },
     {
       title: '状态',
       dataIndex: 'status',
@@ -88,6 +86,15 @@ export default function ProjectList() {
       },
     },
     { title: '预算', dataIndex: 'budget_amount', width: 120, render: (v) => `¥${v || 0}` },
+    {
+      title: '负责人',
+      dataIndex: 'owner_user_id',
+      width: 100,
+      render: (v) => {
+        const u = users.find(u => u.id === v)
+        return u ? u.real_name : (v || '-')
+      }
+    },
     { title: '负责人', dataIndex: 'owner_user_id', width: 120 },
     {
       title: '操作',
