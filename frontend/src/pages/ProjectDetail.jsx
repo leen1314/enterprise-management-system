@@ -157,20 +157,29 @@ function PhaseTab({ projectId, phases, onUpdate }) {
   const [form] = Form.useForm()
   const [open, setOpen] = useState(false)
 
+  const isOverdue = (phase) => {
+    if (phase.status === 'completed' || !phase.plan_end_date) return false
+    return dayjs(phase.plan_end_date).isBefore(dayjs(), 'day')
+  }
+
   const columns = [
     { title: '序号', dataIndex: 'sort_no', width: 60 },
     { title: '阶段名称', dataIndex: 'name' },
     { title: '计划开始', dataIndex: 'plan_start_date', width: 120 },
-    { title: '计划结束', dataIndex: 'plan_end_date', width: 120 },
+    { title: '计划结束', dataIndex: 'plan_end_date', width: 120, render: (v, r) => {
+      const overdue = isOverdue(r)
+      return <Text type={overdue ? 'danger' : undefined}>{v || '-'}</Text>
+    }},
     { title: '实际开始', dataIndex: 'actual_start_date', width: 120 },
     { title: '实际结束', dataIndex: 'actual_end_date', width: 120 },
     { title: '进度', dataIndex: 'progress_percent', width: 200,
       render: (v) => <Progress percent={parseFloat(v) || 0} size="small" />
     },
     { title: '状态', dataIndex: 'status', width: 90,
-      render: (v) => {
+      render: (v, r) => {
         const m = { pending: '待开始', in_progress: '进行中', completed: '已完成' }
-        return <Tag color={v === 'completed' ? 'success' : v === 'in_progress' ? 'processing' : 'default'}>{m[v] || v}</Tag>
+        const overdue = isOverdue(r)
+        return <Tag color={overdue ? 'error' : v === 'completed' ? 'success' : v === 'in_progress' ? 'processing' : 'default'}>{m[v] || v}</Tag>
       }
     },
   ]
@@ -193,8 +202,8 @@ function PhaseTab({ projectId, phases, onUpdate }) {
         <Form form={form} layout="vertical">
           <Form.Item name="name" label="阶段名称" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="sort_no" label="排序号"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item>
-          <Form.Item name="plan_start_date" label="计划开始日期"><DatePicker style={{ width: '100%' }} /></Form.Item>
-          <Form.Item name="plan_end_date" label="计划结束日期"><DatePicker style={{ width: '100%' }} /></Form.Item>
+          <Form.Item name="plan_start_date" label="计划开始日期"><DatePicker style={{ width: '100%' }} showTime={false} /></Form.Item>
+          <Form.Item name="plan_end_date" label="计划结束日期"><DatePicker style={{ width: '100%' }} showTime={false} /></Form.Item>
           <Form.Item name="progress_percent" label="完成进度(%)"><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item>
         </Form>
       </Modal>
@@ -206,13 +215,24 @@ function MilestoneTab({ projectId, milestones, onUpdate }) {
   const [form] = Form.useForm()
   const [open, setOpen] = useState(false)
 
+  const isOverdue = (m) => {
+    if (m.progress_percent >= 100 || !m.plan_finish_date) return false
+    return dayjs(m.plan_finish_date).isBefore(dayjs(), 'day')
+  }
+
   const columns = [
     { title: '序号', dataIndex: 'sort_no', width: 60 },
     { title: '里程碑名称', dataIndex: 'name' },
-    { title: '计划完成', dataIndex: 'plan_finish_date', width: 120 },
+    { title: '计划完成', dataIndex: 'plan_finish_date', width: 120, render: (v, r) => {
+      const overdue = isOverdue(r)
+      return <Text type={overdue ? 'danger' : undefined}>{v || '-'}</Text>
+    }},
     { title: '实际完成', dataIndex: 'actual_finish_date', width: 120 },
     { title: '进度', dataIndex: 'progress_percent', width: 200,
-      render: (v) => <Progress percent={parseFloat(v) || 0} size="small" />
+      render: (v, r) => {
+        const overdue = isOverdue(r)
+        return <Progress percent={parseFloat(v) || 0} size="small" strokeColor={overdue ? '#ff4d4f' : undefined} />
+      }
     },
   ]
 
@@ -233,7 +253,7 @@ function MilestoneTab({ projectId, milestones, onUpdate }) {
       }} onCancel={() => setOpen(false)}>
         <Form form={form} layout="vertical">
           <Form.Item name="name" label="里程碑名称" rules={[{ required: true }]}><Input /></Form.Item>
-          <Form.Item name="plan_finish_date" label="计划完成日期"><DatePicker style={{ width: '100%' }} /></Form.Item>
+          <Form.Item name="plan_finish_date" label="计划完成日期"><DatePicker style={{ width: '100%' }} showTime={false} /></Form.Item>
           <Form.Item name="progress_percent" label="完成进度(%)"><InputNumber min={0} max={100} /></Form.Item>
         </Form>
       </Modal>
@@ -271,7 +291,7 @@ function ReportTab({ projectId, reports, onUpdate }) {
             <Select options={[{ value: 'daily', label: '日报' }, { value: 'weekly', label: '周报' }]} />
           </Form.Item>
           <Form.Item name="report_date" label="报告日期" rules={[{ required: true }]}>
-            <DatePicker style={{ width: '100%' }} />
+            <DatePicker style={{ width: '100%' }} showTime={false} />
           </Form.Item>
           <Form.Item name="content" label="内容" rules={[{ required: true }]}>
             <Input.TextArea rows={4} />
@@ -309,7 +329,6 @@ function CostTab({ projectId, costs, summary, onUpdate }) {
           await projectApi.createCost(projectId, {
             ...values,
             cost_date: values.cost_date.format('YYYY-MM-DD'),
-            creator_user_id: '',
           })
           message.success('创建成功')
           setOpen(false)
@@ -319,10 +338,16 @@ function CostTab({ projectId, costs, summary, onUpdate }) {
       }} onCancel={() => setOpen(false)}>
         <Form form={form} layout="vertical">
           <Form.Item name="cost_date" label="费用日期" rules={[{ required: true }]}>
-            <DatePicker style={{ width: '100%' }} />
+            <DatePicker style={{ width: '100%' }} showTime={false} />
           </Form.Item>
           <Form.Item name="category" label="类别" rules={[{ required: true }]}>
-            <Input />
+            <Select options={[
+              { value: '人工费', label: '人工费' },
+              { value: '材料费', label: '材料费' },
+              { value: '机械费', label: '机械费' },
+              { value: '管理费', label: '管理费' },
+              { value: '其他', label: '其他' },
+            ]} />
           </Form.Item>
           <Form.Item name="amount" label="金额" rules={[{ required: true }]}>
             <InputNumber min={0} style={{ width: '100%' }} />
@@ -429,7 +454,7 @@ function MaterialTab({ projectId, stocks, onUpdate }) {
             <Input.TextArea rows={3} placeholder="请输入采购原因" />
           </Form.Item>
           <Form.Item name="expected_date" label="期望日期">
-            <DatePicker style={{ width: '100%' }} />
+            <DatePicker style={{ width: '100%' }} showTime={false} />
           </Form.Item>
         </Form>
       </Modal>
@@ -473,10 +498,10 @@ function MaterialTab({ projectId, stocks, onUpdate }) {
             <InputNumber min={0} style={{ width: '100%' }} placeholder="单价（元）" />
           </Form.Item>
           <Form.Item name="order_date" label="订单日期" rules={[{ required: true }]}>
-            <DatePicker style={{ width: '100%' }} />
+            <DatePicker style={{ width: '100%' }} showTime={false} />
           </Form.Item>
           <Form.Item name="expected_date" label="期望交货日期">
-            <DatePicker style={{ width: '100%' }} />
+            <DatePicker style={{ width: '100%' }} showTime={false} />
           </Form.Item>
         </Form>
       </Modal>
@@ -501,7 +526,7 @@ function MaterialTab({ projectId, stocks, onUpdate }) {
           <Form.Item name="material_name" label="材料名称" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="in_quantity" label="入库数量" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item>
           <Form.Item name="unit_price" label="单价" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item>
-          <Form.Item name="in_date" label="入库日期" rules={[{ required: true }]}><DatePicker style={{ width: '100%' }} /></Form.Item>
+          <Form.Item name="in_date" label="入库日期" rules={[{ required: true }]}><DatePicker style={{ width: '100%' }} showTime={false} /></Form.Item>
           <Form.Item name="batch_no" label="批号"><Input /></Form.Item>
         </Form>
       </Modal>
