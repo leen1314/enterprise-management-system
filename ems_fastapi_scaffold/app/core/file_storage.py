@@ -27,6 +27,11 @@ def get_upload_dir() -> Path:
     return root
 
 
+def get_file_path(relative_path: str) -> Path:
+    """根据相对路径获取完整文件路径"""
+    return get_upload_dir() / relative_path
+
+
 def get_attachment_dir(claim_id: str) -> Path:
     """获取报销单对应附件目录"""
     d = get_upload_dir() / "expense_attachments" / claim_id

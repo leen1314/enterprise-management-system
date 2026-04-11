@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Tabs, Card, Descriptions, Tag, Button, Table, Progress, Space, Typography, Modal, message, Form, Input, DatePicker, InputNumber, Select, Divider, Statistic, Row, Col } from 'antd'
-import { PlusOutlined } from '@ant-design/icons'
+import { Tabs, Card, Descriptions, Tag, Button, Table, Progress, Space, Typography, Modal, message, Form, Input, DatePicker, InputNumber, Select, Divider, Statistic, Row, Col, Upload } from 'antd'
+import { PlusOutlined, DeleteOutlined } from '@ant-design/icons'
 import { projectApi } from '../api/project'
 import { projectExtApi } from '../api/projectExt'
 import dayjs from 'dayjs'
@@ -45,16 +45,16 @@ export default function ProjectDetail() {
         projectExtApi.receivables({ project_id: id }).catch(() => []),
         projectExtApi.payables({ project_id: id }).catch(() => []),
       ])
-      setProject(proj?.data?.data || proj?.data || {})
-      setMilestones(ms?.data?.data || [])
-      setReports(rp?.data?.data || [])
-      setCosts(ct?.data?.data || [])
-      setSummary(sm?.data?.data || {})
-      setMembers(mb?.data?.data || [])
-      setPhases(ph?.data?.data || [])
-      setStocks(st?.data?.data || [])
-      setReceivables(rc?.data?.data || [])
-      setPayables(py?.data?.data || [])
+      setProject(proj?.data || {})
+      setMilestones(ms?.data?.items || ms?.data || [])
+      setReports(rp?.data?.items || rp?.data || [])
+      setCosts(ct?.data?.items || ct?.data || [])
+      setSummary(sm?.data || {})
+      setMembers(mb?.data?.items || mb?.data || [])
+      setPhases(ph?.data || [])
+      setStocks(st?.data?.items || st?.data || [])
+      setReceivables(rc?.data?.items || rc?.data || [])
+      setPayables(py?.data?.items || py?.data || [])
     } finally {
       setLoading(false)
     }
@@ -155,11 +155,21 @@ function InfoTab({ project, summary }) {
 
 function PhaseTab({ projectId, phases, onUpdate }) {
   const [form] = Form.useForm()
+  const [editForm] = Form.useForm()
   const [open, setOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [editingPhase, setEditingPhase] = useState(null)
+  const [updating, setUpdating] = useState(false)
 
   const isOverdue = (phase) => {
     if (phase.status === 'completed' || !phase.plan_end_date) return false
     return dayjs(phase.plan_end_date).isBefore(dayjs(), 'day')
+  }
+
+  const getStatus = (phase) => {
+    if (phase.progress_percent >= 100) return 'completed'
+    if (phase.progress_percent > 0) return 'in_progress'
+    return 'pending'
   }
 
   const columns = [
@@ -170,19 +180,79 @@ function PhaseTab({ projectId, phases, onUpdate }) {
       const overdue = isOverdue(r)
       return <Text type={overdue ? 'danger' : undefined}>{v || '-'}</Text>
     }},
-    { title: '实际开始', dataIndex: 'actual_start_date', width: 120 },
-    { title: '实际结束', dataIndex: 'actual_end_date', width: 120 },
-    { title: '进度', dataIndex: 'progress_percent', width: 200,
-      render: (v) => <Progress percent={parseFloat(v) || 0} size="small" />
-    },
-    { title: '状态', dataIndex: 'status', width: 90,
+    { title: '实际开始', dataIndex: 'actual_start_date', width: 120, render: (v) => v || '-' },
+    { title: '实际结束', dataIndex: 'actual_end_date', width: 120, render: (v) => v || '-' },
+    {
+      title: '进度(%)',
+      dataIndex: 'progress_percent',
+      width: 200,
       render: (v, r) => {
-        const m = { pending: '待开始', in_progress: '进行中', completed: '已完成' }
         const overdue = isOverdue(r)
-        return <Tag color={overdue ? 'error' : v === 'completed' ? 'success' : v === 'in_progress' ? 'processing' : 'default'}>{m[v] || v}</Tag>
+        return <Progress percent={parseFloat(v) || 0} size="small" strokeColor={overdue ? '#ff4d4f' : undefined} />
       }
     },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 90,
+      render: (v, r) => {
+        const status = getStatus(r)
+        const m = { pending: '待开始', in_progress: '进行中', completed: '已完成' }
+        const overdue = isOverdue(r)
+        return <Tag color={overdue ? 'error' : status === 'completed' ? 'success' : status === 'in_progress' ? 'processing' : 'default'}>{m[status] || status}</Tag>
+      }
+    },
+    {
+      title: '操作',
+      width: 80,
+      render: (_, record) => (
+        <Button type="link" size="small" onClick={() => {
+          setEditingPhase(record)
+          editForm.setFieldsValue({
+            name: record.name,
+            sort_no: record.sort_no,
+            plan_start_date: record.plan_start_date ? dayjs(record.plan_start_date) : null,
+            plan_end_date: record.plan_end_date ? dayjs(record.plan_end_date) : null,
+            actual_start_date: record.actual_start_date ? dayjs(record.actual_start_date) : null,
+            actual_end_date: record.actual_end_date ? dayjs(record.actual_end_date) : null,
+            progress_percent: record.progress_percent,
+            status: getStatus(record),
+          })
+          setEditOpen(true)
+        }}>
+          更新进度
+        </Button>
+      )
+    },
   ]
+
+  const handleUpdatePhase = async () => {
+    setUpdating(true)
+    try {
+      const values = await editForm.validateFields()
+      const progress = values.progress_percent || 0
+      const today = dayjs().format('YYYY-MM-DD')
+      const data = {
+        name: values.name,
+        sort_no: values.sort_no,
+        plan_start_date: values.plan_start_date ? dayjs(values.plan_start_date).format('YYYY-MM-DD') : undefined,
+        plan_end_date: values.plan_end_date ? dayjs(values.plan_end_date).format('YYYY-MM-DD') : undefined,
+        actual_start_date: values.actual_start_date ? dayjs(values.actual_start_date).format('YYYY-MM-DD') : (progress > 0 && !editingPhase.actual_start_date ? today : undefined),
+        actual_end_date: values.actual_end_date ? dayjs(values.actual_end_date).format('YYYY-MM-DD') : (progress >= 100 ? today : undefined),
+        progress_percent: progress,
+        status: getStatus({ progress_percent: progress }),
+      }
+      await projectExtApi.updatePhase(editingPhase.id, data)
+      message.success('阶段进度已更新')
+      setEditOpen(false)
+      setEditingPhase(null)
+      onUpdate()
+    } catch (err) {
+      message.error(err.response?.data?.detail || '更新失败')
+    } finally {
+      setUpdating(false)
+    }
+  }
 
   return (
     <>
@@ -190,9 +260,18 @@ function PhaseTab({ projectId, phases, onUpdate }) {
         新增阶段
       </Button>
       <Table dataSource={phases} columns={columns} rowKey="id" pagination={false} size="small" />
+      
+      {/* 新增阶段 */}
       <Modal open={open} title="新增阶段" onOk={() => {
         form.validateFields().then(async (values) => {
-          await projectExtApi.createPhase(projectId, { ...values, progress_percent: values.progress_percent || 0 })
+          const data = {
+            name: values.name,
+            sort_no: values.sort_no || 0,
+            progress_percent: values.progress_percent || 0,
+            plan_start_date: values.plan_start_date ? dayjs(values.plan_start_date).format('YYYY-MM-DD') : undefined,
+            plan_end_date: values.plan_end_date ? dayjs(values.plan_end_date).format('YYYY-MM-DD') : undefined,
+          }
+          await projectExtApi.createPhase(projectId, data)
           message.success('创建成功')
           setOpen(false)
           form.resetFields()
@@ -205,6 +284,25 @@ function PhaseTab({ projectId, phases, onUpdate }) {
           <Form.Item name="plan_start_date" label="计划开始日期"><DatePicker style={{ width: '100%' }} showTime={false} /></Form.Item>
           <Form.Item name="plan_end_date" label="计划结束日期"><DatePicker style={{ width: '100%' }} showTime={false} /></Form.Item>
           <Form.Item name="progress_percent" label="完成进度(%)"><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item>
+        </Form>
+      </Modal>
+      
+      {/* 更新阶段进度 */}
+      <Modal open={editOpen} title="更新阶段进度" onOk={handleUpdatePhase} confirmLoading={updating} onCancel={() => { setEditOpen(false); setEditingPhase(null) }}>
+        <Form form={editForm} layout="vertical" style={{ marginTop: 16 }}>
+          <Form.Item name="name" label="阶段名称"><Input disabled /></Form.Item>
+          <Form.Item name="progress_percent" label="完成进度(%)" rules={[{ required: true }]}>
+            <InputNumber min={0} max={100} style={{ width: '100%' }} />
+          </Form.Item>
+          <div style={{ color: '#888', fontSize: 12, marginBottom: 8 }}>
+            提示：设置进度大于0时，实际开始日期将自动更新为今天；进度=100%时，实际结束日期自动更新为今天。
+          </div>
+          <Form.Item name="actual_start_date" label="实际开始日期">
+            <DatePicker style={{ width: '100%' }} showTime={false} />
+          </Form.Item>
+          <Form.Item name="actual_end_date" label="实际结束日期">
+            <DatePicker style={{ width: '100%' }} showTime={false} />
+          </Form.Item>
         </Form>
       </Modal>
     </>
@@ -244,7 +342,12 @@ function MilestoneTab({ projectId, milestones, onUpdate }) {
       <Table dataSource={milestones} columns={columns} rowKey="id" pagination={false} size="small" />
       <Modal open={open} title="新增里程碑" onOk={() => {
         form.validateFields().then(async (values) => {
-          await projectApi.createMilestone(projectId, { ...values, progress_percent: values.progress_percent || 0 })
+          const data = {
+            name: values.name,
+            progress_percent: values.progress_percent || 0,
+            plan_finish_date: values.plan_finish_date ? dayjs(values.plan_finish_date).format('YYYY-MM-DD') : undefined,
+          }
+          await projectApi.createMilestone(projectId, data)
           message.success('创建成功')
           setOpen(false)
           form.resetFields()
@@ -264,6 +367,7 @@ function MilestoneTab({ projectId, milestones, onUpdate }) {
 function ReportTab({ projectId, reports, onUpdate }) {
   const [form] = Form.useForm()
   const [open, setOpen] = useState(false)
+  const [uploading, setUploading] = useState(false)
 
   const columns = [
     { title: '日期', dataIndex: 'report_date', width: 120 },
@@ -271,15 +375,39 @@ function ReportTab({ projectId, reports, onUpdate }) {
     { title: '内容', dataIndex: 'content', ellipsis: true },
   ]
 
+  const handleUpload = async (reportId, file) => {
+    try {
+      await projectApi.uploadReportAttachment(projectId, reportId, file)
+      message.success('图片上传成功')
+      onUpdate()
+    } catch {
+      message.error('上传失败')
+    }
+  }
+
   return (
     <>
       <Button icon={<PlusOutlined />} onClick={() => setOpen(true)} style={{ marginBottom: 16 }}>
         新增报告
       </Button>
-      <Table dataSource={reports} columns={columns} rowKey="id" pagination={false} size="small" />
+      <Table 
+        dataSource={reports} 
+        columns={columns} 
+        rowKey="id" 
+        pagination={false} 
+        size="small"
+        expandable={{
+          expandedRowRender: (record) => <ReportDetail projectId={projectId} report={record} onUpdate={onUpdate} />,
+        }}
+      />
       <Modal open={open} title="新增报告" onOk={() => {
         form.validateFields().then(async (values) => {
-          await projectApi.createReport(projectId, { ...values, report_date: values.report_date.format('YYYY-MM-DD') })
+          const data = {
+            report_type: values.report_type,
+            report_date: values.report_date ? dayjs(values.report_date).format('YYYY-MM-DD') : undefined,
+            content: values.content,
+          }
+          await projectApi.createReport(projectId, data)
           message.success('创建成功')
           setOpen(false)
           form.resetFields()
@@ -299,6 +427,83 @@ function ReportTab({ projectId, reports, onUpdate }) {
         </Form>
       </Modal>
     </>
+  )
+}
+
+function ReportDetail({ projectId, report, onUpdate }) {
+  const [attachments, setAttachments] = useState([])
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    projectApi.reportAttachments(projectId, report.id).then((res) => {
+      setAttachments(res.data || [])
+    })
+  }, [projectId, report.id])
+
+  const handleUpload = async (file) => {
+    try {
+      await projectApi.uploadReportAttachment(projectId, report.id, file)
+      message.success('上传成功')
+      const res = await projectApi.reportAttachments(projectId, report.id)
+      setAttachments(res.data || [])
+    } catch (err) {
+      message.error(err.response?.data?.detail || '上传失败')
+    }
+    return false
+  }
+
+  const handleDelete = async (attachmentId) => {
+    try {
+      await projectApi.deleteReportAttachment(projectId, report.id, attachmentId)
+      message.success('删除成功')
+      const res = await projectApi.reportAttachments(projectId, report.id)
+      setAttachments(res.data || [])
+    } catch (err) {
+      message.error(err.response?.data?.detail || '删除失败')
+    }
+  }
+
+  return (
+    <div style={{ padding: '12px 0' }}>
+      <div style={{ marginBottom: 8, color: '#888' }}>
+        报告内容：{report.content}
+      </div>
+      <div style={{ marginBottom: 12 }}>
+        <Upload
+          beforeUpload={handleUpload}
+          showUploadList={false}
+          accept="image/*"
+          multiple
+        >
+          <Button icon={<PlusOutlined />} size="small">上传照片（至少5张）</Button>
+        </Upload>
+        <span style={{ marginLeft: 12, color: attachments.length < 5 ? '#ff4d4f' : '#52c41a' }}>
+          已上传 {attachments.length}/5 张
+        </span>
+      </div>
+      {attachments.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {attachments.map((att) => (
+            <div key={att.id} style={{ position: 'relative', width: 100, height: 100 }}>
+              <img 
+                src={`/api/v1/attachments/${att.id}/download`} 
+                alt={att.file_name}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4 }}
+                onError={(e) => { e.target.style.display = 'none' }}
+              />
+              <Button
+                type="text"
+                danger
+                size="small"
+                icon={<DeleteOutlined />}
+                onClick={() => handleDelete(att.id)}
+                style={{ position: 'absolute', top: 2, right: 2, background: 'rgba(255,255,255,0.8)' }}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -326,10 +531,13 @@ function CostTab({ projectId, costs, summary, onUpdate }) {
       <Table dataSource={costs} columns={columns} rowKey="id" pagination={false} size="small" />
       <Modal open={open} title="新增费用" onOk={() => {
         form.validateFields().then(async (values) => {
-          await projectApi.createCost(projectId, {
-            ...values,
-            cost_date: values.cost_date.format('YYYY-MM-DD'),
-          })
+          const data = {
+            cost_date: values.cost_date ? dayjs(values.cost_date).format('YYYY-MM-DD') : undefined,
+            category: values.category,
+            amount: values.amount,
+            description: values.description,
+          }
+          await projectApi.createCost(projectId, data)
           message.success('创建成功')
           setOpen(false)
           form.resetFields()
@@ -375,11 +583,11 @@ function MaterialTab({ projectId, stocks, onUpdate }) {
   const [orders, setOrders] = useState([])
 
   useEffect(() => {
-    projectExtApi.suppliers({ page_size: 100 }).then(r => setSuppliers(r?.data?.data || []))
-    projectExtApi.materials({ page_size: 100 }).then(r => setMaterials(r?.data?.data || []))
-    projectExtApi.categories().then(r => setCategories(r?.data?.data || []))
-    projectExtApi.materialRequests({ project_id: projectId }).then(r => setRequests(r?.data?.data || []))
-    projectExtApi.purchaseOrders({ project_id: projectId }).then(r => setOrders(r?.data?.data || []))
+    projectExtApi.suppliers({ page_size: 100 }).then(r => setSuppliers(r?.data?.items || r?.data?.data || []))
+    projectExtApi.materials({ page_size: 100 }).then(r => setMaterials(r?.data?.items || r?.data?.data || []))
+    projectExtApi.categories().then(r => setCategories(r?.data || r?.data?.data || []))
+    projectExtApi.materialRequests({ project_id: projectId }).then(r => setRequests(r?.data?.items || r?.data?.data || []))
+    projectExtApi.purchaseOrders({ project_id: projectId }).then(r => setOrders(r?.data?.items || r?.data?.data || []))
   }, [projectId])
 
   const stockColumns = [
@@ -394,13 +602,39 @@ function MaterialTab({ projectId, stocks, onUpdate }) {
 
   const requestColumns = [
     { title: '单号', dataIndex: 'request_no', width: 180 },
-    { title: '状态', dataIndex: 'status', width: 90,
+    { title: '金额', dataIndex: 'total_amount', width: 100, render: (v) => `¥${v || 0}` },
+    { title: '状态', dataIndex: 'status', width: 120,
       render: (v) => {
-        const m = { draft: '草稿', approved: '已审批' }
-        return <Tag color={v === 'approved' ? 'success' : 'default'}>{m[v] || v}</Tag>
+        const m = { 
+          draft: { text: '草稿', color: 'default' }, 
+          pending_approval: { text: '待审批', color: 'processing' },
+          approved: { text: '已审批', color: 'success' },
+          approved_pending_payment: { text: '待财务付款', color: 'warning' },
+          purchased: { text: '已采购', color: 'success' },
+          rejected: { text: '已拒绝', color: 'error' },
+        }
+        const s = m[v] || { text: v, color: 'default' }
+        return <Tag color={s.color}>{s.text}</Tag>
       }
     },
     { title: '申请时间', dataIndex: 'created_at', width: 160, render: (v) => v ? dayjs(v).format('YYYY-MM-DD HH:mm') : '' },
+    {
+      title: '操作',
+      width: 80,
+      render: (_, record) => record.status === 'draft' && (
+        <Button type="link" size="small" onClick={async () => {
+          try {
+            await projectExtApi.submitMaterialRequest(record.id)
+            message.success('提交成功')
+            onUpdate()
+          } catch (err) {
+            message.error(err.response?.data?.detail || '提交失败')
+          }
+        }}>
+          提交
+        </Button>
+      ),
+    },
   ]
 
   const orderColumns = [
@@ -435,11 +669,19 @@ function MaterialTab({ projectId, stocks, onUpdate }) {
       <Modal open={reqOpen} title="新建采购申请" width={500}
         onOk={() => {
           reqForm.validateFields().then(async (values) => {
+            const qty = parseFloat(values.quantity) || 0
+            const price = parseFloat(values.unit_price) || 0
+            const estimated = qty * price
             await projectExtApi.createMaterialRequest({
               project_id: projectId,
               reason: values.reason,
               expected_date: values.expected_date?.format('YYYY-MM-DD'),
-              items: [],
+              items: values.material_name ? [{
+                material_name: values.material_name,
+                quantity: qty,
+                unit_price: price,
+                estimated_amount: estimated,
+              }] : [],
             })
             message.success('采购申请创建成功')
             setReqOpen(false)
@@ -451,11 +693,23 @@ function MaterialTab({ projectId, stocks, onUpdate }) {
       >
         <Form form={reqForm} layout="vertical">
           <Form.Item name="reason" label="申请原因" rules={[{ required: true }]}>
-            <Input.TextArea rows={3} placeholder="请输入采购原因" />
+            <Input.TextArea rows={2} placeholder="请输入采购原因" />
+          </Form.Item>
+          <Form.Item name="material_name" label="材料名称" rules={[{ required: true }]}>
+            <Input placeholder="请输入材料名称" />
+          </Form.Item>
+          <Form.Item name="quantity" label="数量" rules={[{ required: true }]}>
+            <InputNumber min={0} style={{ width: '100%' }} placeholder="数量" />
+          </Form.Item>
+          <Form.Item name="unit_price" label="单价（元）" rules={[{ required: true }]}>
+            <InputNumber min={0} style={{ width: '100%' }} placeholder="单价" />
           </Form.Item>
           <Form.Item name="expected_date" label="期望日期">
             <DatePicker style={{ width: '100%' }} showTime={false} />
           </Form.Item>
+          <div style={{ color: '#888', fontSize: 12 }}>
+            提示：金额 &lt;500元直接提交财务；500-3000元需主管审批；&gt;3000元不予提交
+          </div>
         </Form>
       </Modal>
 

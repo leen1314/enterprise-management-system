@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
+import os
 
 from app.api.deps import CurrentActiveUser, DBSession, require_permission, require_roles
-from app.db.models import Project, ProjectCost, ProjectMilestone, ProjectMember, ProjectReport, User
+from app.core.file_storage import save_upload_file, get_file_path
+from app.db.models import Project, ProjectCost, ProjectMilestone, ProjectMember, ProjectReport, ProjectReportAttachment, User
 from app.schemas.common import StandardResponse, ok, paged
 from app.schemas.project import (
     MilestoneCreate,
@@ -311,7 +314,13 @@ def list_project_reports(id: str, db: DBSession) -> StandardResponse[list]:
 @router.post("/projects/{id}/reports", response_model=StandardResponse[dict])
 def create_project_report(id: str, body: ProjectReportCreate, db: DBSession, current_user: CurrentActiveUser) -> StandardResponse[dict]:
     require_permission("report:manage")(current_user, db)
-    report = ProjectReport(project_id=id, **body.model_dump())
+    report = ProjectReport(
+        project_id=id,
+        report_type=body.report_type,
+        report_date=body.report_date,
+        content=body.content,
+        reporter_user_id=current_user.id,
+    )
     db.add(report)
     db.commit()
     db.refresh(report)
@@ -345,6 +354,97 @@ def get_project_report(id: str, report_id: str, db: DBSession) -> StandardRespon
 
 
 # ---------------------------------------------------------------------------
+# 日报/周报附件
+# ---------------------------------------------------------------------------
+
+@router.get("/projects/{project_id}/reports/{report_id}/attachments", response_model=StandardResponse[list])
+def list_report_attachments(project_id: str, report_id: str, db: DBSession) -> StandardResponse[list]:
+    rows = db.scalars(
+        select(ProjectReportAttachment)
+        .where(ProjectReportAttachment.report_id == report_id, ProjectReportAttachment.is_deleted.is_(False))
+        .order_by(ProjectReportAttachment.created_at.asc())
+    ).all()
+    return ok([
+        {
+            "id": r.id,
+            "report_id": r.report_id,
+            "file_name": r.file_name,
+            "file_path": r.file_path,
+            "file_size": r.file_size,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ])
+
+
+@router.post("/projects/{project_id}/reports/{report_id}/attachments", response_model=StandardResponse[dict])
+async def upload_report_attachment(
+    project_id: str,
+    report_id: str,
+    file: UploadFile,
+    current_user: CurrentActiveUser,
+    db: DBSession,
+) -> StandardResponse[dict]:
+    require_permission("report:manage")(current_user, db)
+    report = db.get(ProjectReport, report_id)
+    if not report or report.is_deleted or report.project_id != project_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+    
+    # 验证文件类型
+    allowed_types = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+    if file.content_type not in allowed_types:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only image files are allowed (jpg, png, gif, webp)")
+    
+    relative_path, file_size = await save_upload_file(file, f"reports/{report_id}")
+    attachment = ProjectReportAttachment(
+        report_id=report_id,
+        file_name=file.filename,
+        file_path=relative_path,
+        file_size=file_size,
+        uploader_user_id=current_user.id,
+    )
+    db.add(attachment)
+    db.commit()
+    db.refresh(attachment)
+    return ok({
+        "id": attachment.id,
+        "report_id": attachment.report_id,
+        "file_name": attachment.file_name,
+        "file_path": attachment.file_path,
+        "file_size": attachment.file_size,
+        "created_at": attachment.created_at.isoformat() if attachment.created_at else None,
+    })
+
+
+@router.delete("/projects/{project_id}/reports/{report_id}/attachments/{attachment_id}", response_model=StandardResponse[dict])
+def delete_report_attachment(
+    project_id: str,
+    report_id: str,
+    attachment_id: str,
+    current_user: CurrentActiveUser,
+    db: DBSession,
+) -> StandardResponse[dict]:
+    require_permission("report:manage")(current_user, db)
+    attachment = db.get(ProjectReportAttachment, attachment_id)
+    if not attachment or attachment.is_deleted or attachment.report_id != report_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment not found")
+    attachment.is_deleted = True
+    db.commit()
+    return ok({"deleted": True})
+
+
+@router.get("/attachments/{attachment_id}/download")
+def download_report_attachment(attachment_id: str, db: DBSession):
+    attachment = db.get(ProjectReportAttachment, attachment_id)
+    if not attachment or attachment.is_deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment not found")
+    file_path = get_file_path(attachment.file_path)
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    return FileResponse(file_path, filename=attachment.file_name)
+
+
+# ---------------------------------------------------------------------------
 # 项目费用
 # ---------------------------------------------------------------------------
 
@@ -374,7 +474,14 @@ def list_project_costs(id: str, db: DBSession) -> StandardResponse[list]:
 @router.post("/projects/{id}/costs", response_model=StandardResponse[dict])
 def create_project_cost(id: str, body: ProjectCostCreate, db: DBSession, current_user: CurrentActiveUser) -> StandardResponse[dict]:
     require_permission("cost:manage")(current_user, db)
-    cost = ProjectCost(project_id=id, **body.model_dump())
+    cost = ProjectCost(
+        project_id=id,
+        cost_date=body.cost_date,
+        category=body.category,
+        amount=body.amount,
+        description=body.description,
+        creator_user_id=current_user.id,
+    )
     db.add(cost)
     db.commit()
     db.refresh(cost)

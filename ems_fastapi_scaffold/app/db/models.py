@@ -107,6 +107,17 @@ class ProjectReport(TimestampMixin, Base):
     reporter_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
 
 
+class ProjectReportAttachment(TimestampMixin, Base):
+    __tablename__ = "project_report_attachments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    report_id: Mapped[str] = mapped_column(String(36), ForeignKey("project_reports.id"), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    file_size: Mapped[int] = mapped_column(default=0)
+    uploader_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+
+
 class ProjectCost(TimestampMixin, Base):
     __tablename__ = "project_costs"
 
@@ -308,7 +319,8 @@ class MaterialRequest(TimestampMixin, Base):
     project_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("projects.id"))
     requester_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     department_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("departments.id"))
-    status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)  # draft / approved / purchased / partial
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0.00"), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)  # draft / pending_approval / approved / approved_pending_payment / purchased / partial / rejected
     reason: Mapped[str | None] = mapped_column(String(500))
     expected_date: Mapped[date | None] = mapped_column(Date)
 

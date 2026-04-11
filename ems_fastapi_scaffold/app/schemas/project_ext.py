@@ -153,6 +153,7 @@ class MaterialRequestRead(BaseModel):
     project_id: str | None
     requester_user_id: str
     department_id: str | None
+    total_amount: float
     status: str
     reason: str | None
     expected_date: date | None

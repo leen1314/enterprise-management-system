@@ -54,7 +54,7 @@ class ProjectReportCreate(BaseModel):
     report_type: str
     report_date: date
     content: str
-    reporter_user_id: str
+    reporter_user_id: str | None = None
 
 
 class ProjectCostCreate(BaseModel):
@@ -62,7 +62,7 @@ class ProjectCostCreate(BaseModel):
     category: str
     amount: Decimal
     description: str | None = None
-    creator_user_id: str
+    creator_user_id: str | None = None
 
 
 class ProjectCostUpdate(BaseModel):

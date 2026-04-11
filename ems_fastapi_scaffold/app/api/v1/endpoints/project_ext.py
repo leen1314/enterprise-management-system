@@ -194,21 +194,62 @@ def create_request(body: MaterialRequestCreate, current_user: CurrentActiveUser,
     )
     db.add(req)
     db.flush()
+    total = Decimal("0.00")
     for item in body.items:
         db.add(MaterialRequestItem(request_id=req.id, **item.model_dump()))
+        total += Decimal(str(item.estimated_amount))
+    req.total_amount = total
     db.commit()
     db.refresh(req)
     return ok(MaterialRequestRead.model_validate(req).model_dump())
 
 
 @router.post("/material-requests/{id}/submit", response_model=StandardResponse[dict])
-def submit_request(id: str, db: DBSession) -> StandardResponse[dict]:
+async def submit_request(id: str, current_user: CurrentActiveUser, db: DBSession) -> StandardResponse[dict]:
+    from app.db.models import User, Role
     req = db.get(MaterialRequest, id)
     if not req or req.is_deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
-    req.status = "approved"
+    if req.status != "draft":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only draft requests can be submitted")
+    
+    amount = req.total_amount or Decimal("0.00")
+    
+    # >3000元：不予提交
+    if amount > Decimal("3000.00"):
+        req.status = "rejected"
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="采购金额超过3000元，不予提交")
+    
+    # <500元：直接提交给财务
+    if amount < Decimal("500.00"):
+        req.status = "approved_pending_payment"
+        db.commit()
+        return ok({"id": id, "status": req.status, "message": "金额低于500元，直接提交财务"})
+    
+    # 500-3000元：需要主管审批
+    req.status = "pending_approval"
     db.commit()
-    return ok({"id": id, "status": req.status})
+    
+    # 查找部门主管
+    department_head_role = db.scalar(select(Role).where(Role.code == "department_head"))
+    if department_head_role:
+        # 查找同部门的主管
+        supervisor = db.scalar(
+            select(User)
+            .join(User.roles)
+            .where(
+                User.department_id == req.department_id,
+                User.is_deleted == False,
+                User.status == "active"
+            )
+            .limit(1)
+        )
+        if supervisor:
+            # 可以发送飞书通知给主管
+            pass
+    
+    return ok({"id": id, "status": req.status, "message": "已提交待主管审批"})
 
 
 # ---------------------------------------------------------------------------

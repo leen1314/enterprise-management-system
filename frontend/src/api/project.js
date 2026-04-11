@@ -14,6 +14,15 @@ export const projectApi = {
   // Reports
   reports: (id) => api.get(`/projects/${id}/reports`),
   createReport: (id, data) => api.post(`/projects/${id}/reports`, data),
+  reportAttachments: (projectId, reportId) => api.get(`/projects/${projectId}/reports/${reportId}/attachments`),
+  uploadReportAttachment: (projectId, reportId, file) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return api.post(`/projects/${projectId}/reports/${reportId}/attachments`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
+  deleteReportAttachment: (projectId, reportId, attachmentId) => api.delete(`/projects/${projectId}/reports/${reportId}/attachments/${attachmentId}`),
   // Costs
   costs: (id) => api.get(`/projects/${id}/costs`),
   createCost: (id, data) => api.post(`/projects/${id}/costs`, data),
