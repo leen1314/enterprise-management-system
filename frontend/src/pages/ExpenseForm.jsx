@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Card, Form, Input, Select, Button, Table, Space, Typography, DatePicker, InputNumber, message, Divider } from 'antd'
 import { PlusOutlined, DeleteOutlined, SendOutlined } from '@ant-design/icons'
 import { expenseApi } from '../api/expense'
+import { projectApi } from '../api/project'
 import dayjs from 'dayjs'
 
 const { Title } = Typography
@@ -27,8 +28,12 @@ export default function ExpenseForm() {
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [claim, setClaim] = useState(null)
+  const [projects, setProjects] = useState([])
 
   useEffect(() => {
+    projectApi.list({ page: 1, page_size: 100 }).then((res) => {
+      setProjects(res.data?.items || [])
+    })
     if (isEdit) {
       expenseApi.get(id).then((res) => {
         const d = res.data?.data
@@ -159,7 +164,7 @@ export default function ExpenseForm() {
             <Select options={EXPENSE_TYPES} placeholder="请选择费用类型" />
           </Form.Item>
           <Form.Item name="related_project_id" label="关联项目">
-            <Input placeholder="项目ID（可选）" />
+            <Select allowClear placeholder="请选择项目（可选）" options={projects.map((p) => ({ value: p.id, label: `${p.code} - ${p.name}` }))} />
           </Form.Item>
           <Form.Item name="reason" label="事由">
             <TextArea rows={2} placeholder="简要说明报销原因" />

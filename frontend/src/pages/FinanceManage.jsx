@@ -3,6 +3,7 @@ import { Table, Card, Space, Typography, Row, Col, Statistic, Tag, Button, Selec
 import { PlusOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { projectExtApi } from '../api/projectExt'
+import { projectApi } from '../api/project'
 
 const { Title, Text } = Typography
 
@@ -18,6 +19,12 @@ export default function FinanceManage() {
   const [payOpen, setPayOpen] = useState(false)
   const [loading, setLoading] = useState(true)
 
+  useEffect(() => {
+    projectApi.list({ page: 1, page_size: 100 }).then((res) => {
+      setProjects(res.data?.items || [])
+    })
+  }, [])
+
   const fetchData = async () => {
     setLoading(true)
     const params = projectFilter ? { project_id: projectFilter } : {}
@@ -26,8 +33,8 @@ export default function FinanceManage() {
         projectExtApi.receivables(params),
         projectExtApi.payables(params),
       ])
-      setReceivables(r?.data?.data || [])
-      setPayables(p?.data?.data || [])
+      setReceivables(r?.data?.items || [])
+      setPayables(p?.data?.items || [])
     } finally {
       setLoading(false)
     }
@@ -50,7 +57,10 @@ export default function FinanceManage() {
   }).length
 
   const receivableColumns = [
-    { title: '项目', dataIndex: 'project_id', width: 160, ellipsis: true },
+    { title: '项目', dataIndex: 'project_id', width: 160, ellipsis: true, render: (v) => {
+      const p = projects.find(p => p.id === v)
+      return p ? `${p.code} - ${p.name}` : (v || '-')
+    }},
     { title: '客户名称', dataIndex: 'customer_name', width: 140 },
     { title: '发票号', dataIndex: 'invoice_no', width: 140 },
     { title: '应收金额', dataIndex: 'amount', width: 120, render: (v) => `¥${v}` },
@@ -70,7 +80,10 @@ export default function FinanceManage() {
   ]
 
   const payableColumns = [
-    { title: '项目', dataIndex: 'project_id', width: 160, ellipsis: true },
+    { title: '项目', dataIndex: 'project_id', width: 160, ellipsis: true, render: (v) => {
+      const p = projects.find(p => p.id === v)
+      return p ? `${p.code} - ${p.name}` : (v || '-')
+    }},
     { title: '供应商', dataIndex: 'supplier_name', width: 140 },
     { title: '发票号', dataIndex: 'invoice_no', width: 140 },
     { title: '应付金额', dataIndex: 'amount', width: 120, render: (v) => `¥${v}` },
@@ -92,7 +105,12 @@ export default function FinanceManage() {
   const handleRecSubmit = async () => {
     try {
       const values = await recForm.validateFields()
-      await projectExtApi.createReceivable(values)
+      const data = {
+        ...values,
+        invoice_date: values.invoice_date ? dayjs(values.invoice_date).format('YYYY-MM-DD') : undefined,
+        due_date: values.due_date ? dayjs(values.due_date).format('YYYY-MM-DD') : undefined,
+      }
+      await projectExtApi.createReceivable(data)
       message.success('应收账款创建成功')
       setRecOpen(false)
       fetchData()
@@ -104,7 +122,12 @@ export default function FinanceManage() {
   const handlePaySubmit = async () => {
     try {
       const values = await payForm.validateFields()
-      await projectExtApi.createPayable(values)
+      const data = {
+        ...values,
+        invoice_date: values.invoice_date ? dayjs(values.invoice_date).format('YYYY-MM-DD') : undefined,
+        due_date: values.due_date ? dayjs(values.due_date).format('YYYY-MM-DD') : undefined,
+      }
+      await projectExtApi.createPayable(data)
       message.success('应付账款创建成功')
       setPayOpen(false)
       fetchData()
@@ -172,7 +195,9 @@ export default function FinanceManage() {
       {/* 新增应收 */}
       <Modal open={recOpen} title="新增应收账款" onOk={handleRecSubmit} onCancel={() => setRecOpen(false)}>
         <Form form={recForm} layout="vertical" style={{ marginTop: 16 }}>
-          <Form.Item name="project_id" label="关联项目"><Input placeholder="项目ID" /></Form.Item>
+          <Form.Item name="project_id" label="关联项目">
+            <Select allowClear placeholder="请选择项目（可选）" options={projects.map((p) => ({ value: p.id, label: `${p.code} - ${p.name}` }))} />
+          </Form.Item>
           <Form.Item name="customer_name" label="客户名称" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="invoice_no" label="发票号"><Input /></Form.Item>
           <Form.Item name="amount" label="应收金额" rules={[{ required: true }]}>
@@ -181,15 +206,17 @@ export default function FinanceManage() {
           <Form.Item name="received_amount" label="已收金额">
             <InputNumber min={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item name="invoice_date" label="发票日期"><DatePicker style={{ width: '100%' }} /></Form.Item>
-          <Form.Item name="due_date" label="到期日期"><DatePicker style={{ width: '100%' }} /></Form.Item>
+          <Form.Item name="invoice_date" label="发票日期"><DatePicker style={{ width: '100%' }} showTime={false} /></Form.Item>
+          <Form.Item name="due_date" label="到期日期"><DatePicker style={{ width: '100%' }} showTime={false} /></Form.Item>
         </Form>
       </Modal>
 
       {/* 新增应付 */}
       <Modal open={payOpen} title="新增应付账款" onOk={handlePaySubmit} onCancel={() => setPayOpen(false)}>
         <Form form={payForm} layout="vertical" style={{ marginTop: 16 }}>
-          <Form.Item name="project_id" label="关联项目"><Input placeholder="项目ID" /></Form.Item>
+          <Form.Item name="project_id" label="关联项目">
+            <Select allowClear placeholder="请选择项目（可选）" options={projects.map((p) => ({ value: p.id, label: `${p.code} - ${p.name}` }))} />
+          </Form.Item>
           <Form.Item name="supplier_name" label="供应商名称" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="invoice_no" label="发票号"><Input /></Form.Item>
           <Form.Item name="amount" label="应付金额" rules={[{ required: true }]}>
@@ -198,8 +225,8 @@ export default function FinanceManage() {
           <Form.Item name="paid_amount" label="已付金额">
             <InputNumber min={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item name="invoice_date" label="发票日期"><DatePicker style={{ width: '100%' }} /></Form.Item>
-          <Form.Item name="due_date" label="到期日期"><DatePicker style={{ width: '100%' }} /></Form.Item>
+          <Form.Item name="invoice_date" label="发票日期"><DatePicker style={{ width: '100%' }} showTime={false} /></Form.Item>
+          <Form.Item name="due_date" label="到期日期"><DatePicker style={{ width: '100%' }} showTime={false} /></Form.Item>
         </Form>
       </Modal>
     </div>

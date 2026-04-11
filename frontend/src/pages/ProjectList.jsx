@@ -4,6 +4,7 @@ import { PlusOutlined, EyeOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { projectApi } from '../api/project'
+import { userApi } from '../api/user'
 
 const { Title } = Typography
 const { Search } = Input
@@ -34,14 +35,23 @@ export default function ProjectList() {
   const [createModalVisible, setCreateModalVisible] = useState(false)
   const [createLoading, setCreateLoading] = useState(false)
   const [form] = Form.useForm()
+  const [users, setUsers] = useState([])
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (createModalVisible) {
+      userApi.list({ page: 1, page_size: 100 }).then((res) => {
+        setUsers(res.data?.items || [])
+      })
+    }
+  }, [createModalVisible])
 
   const fetchData = async () => {
     setLoading(true)
     try {
       const res = await projectApi.list({ page, page_size: pageSize, status_filter: statusFilter, project_type: typeFilter })
-      setData(res.items || [])
-      setTotal(res.total || 0)
+      setData(res.data?.items || [])
+      setTotal(res.data?.total || 0)
     } finally {
       setLoading(false)
     }
@@ -78,7 +88,7 @@ export default function ProjectList() {
       },
     },
     { title: '预算', dataIndex: 'budget_amount', width: 120, render: (v) => `¥${v || 0}` },
-    { title: '负责人ID', dataIndex: 'owner_user_id', width: 200, ellipsis: true },
+    { title: '负责人', dataIndex: 'owner_user_id', width: 120 },
     {
       title: '操作',
       width: 100,
@@ -152,8 +162,8 @@ export default function ProjectList() {
           <Form.Item name="project_type" label="项目类型" rules={[{ required: true, message: '请选择项目类型' }]}>
             <Select placeholder="请选择项目类型" options={PROJECT_TYPE_OPTIONS} />
           </Form.Item>
-          <Form.Item name="owner_user_id" label="负责人ID" rules={[{ required: true, message: '请输入负责人ID' }]}>
-            <Input placeholder="负责人用户ID" />
+          <Form.Item name="owner_user_id" label="项目负责人" rules={[{ required: true, message: '请选择项目负责人' }]}>
+            <Select placeholder="请选择项目负责人" options={users.map((u) => ({ value: u.id, label: u.real_name }))} />
           </Form.Item>
           <Form.Item name="budget_amount" label="预算金额">
             <Input type="number" placeholder="0.00" />

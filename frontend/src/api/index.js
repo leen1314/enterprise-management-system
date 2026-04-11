@@ -44,10 +44,26 @@ api.interceptors.response.use(
           window.location.href = '/login'
         }
       } else {
-        message.error(data?.detail || data?.message || '请求失败')
+        // 处理错误信息
+        let errMsg = '请求失败'
+        if (data?.detail) {
+          if (Array.isArray(data.detail)) {
+            errMsg = data.detail.map(e => e.msg || JSON.stringify(e)).join(', ')
+          } else if (typeof data.detail === 'object') {
+            errMsg = JSON.stringify(data.detail)
+          } else {
+            errMsg = data.detail
+          }
+        } else if (data?.message) {
+          errMsg = data.message
+        }
+        message.error(errMsg)
+        // 替换 error 中的 detail 为字符串，防止页面 catch 块再次渲染对象
+        error.response.data = { ...data, detail: errMsg }
       }
     } else {
       message.error('网络错误')
+      error.response = { data: { detail: '网络错误' } }
     }
     return Promise.reject(error)
   }

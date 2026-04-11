@@ -237,7 +237,7 @@ class MaterialStockRead(BaseModel):
 # ---------------------------------------------------------------------------
 
 class ProjectReceivableCreate(BaseModel):
-    project_id: str
+    project_id: str | None = None
     customer_name: str
     invoice_no: str | None = None
     amount: float
@@ -255,7 +255,7 @@ class ProjectReceivableUpdate(BaseModel):
 class ProjectReceivableRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
-    project_id: str
+    project_id: str | None
     customer_name: str
     invoice_no: str | None
     amount: float
@@ -267,7 +267,7 @@ class ProjectReceivableRead(BaseModel):
 
 
 class ProjectPayableCreate(BaseModel):
-    project_id: str
+    project_id: str | None = None
     supplier_id: str | None = None
     supplier_name: str
     invoice_no: str | None = None
@@ -286,7 +286,7 @@ class ProjectPayableUpdate(BaseModel):
 class ProjectPayableRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
-    project_id: str
+    project_id: str | None
     supplier_id: str | None
     supplier_name: str
     invoice_no: str | None

@@ -40,8 +40,8 @@ export default function ExpenseList() {
     setLoading(true)
     try {
       const res = await expenseApi.list({ page, page_size: pageSize, status_filter: statusFilter })
-      setData(res.data?.data?.items || [])
-      setTotal(res.data?.data?.total || 0)
+      setData(res.data?.items || [])
+      setTotal(res.data?.total || 0)
     } finally {
       setLoading(false)
     }
